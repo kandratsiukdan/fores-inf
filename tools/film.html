@@ -929,13 +929,15 @@ const AUD=(()=>{
  const gain=(v=0)=>{const g=ac.createGain();g.gain.value=v;return g};
  const loop=buf=>{const s=ac.createBufferSource();s.buffer=buf;s.loop=true;s.start(0,Math.random()*buf.duration);return s};
  const chain=(...n)=>{for(let i=0;i<n.length-1;i++)n[i].connect(n[i+1]);return n[n.length-1]};
+ // reverb tail: 3.4 s normally, 1.5 s in Saver (convolution is the heaviest part of the sound)
+ function setIR(){const want=S.q==='saver'?'S':'L';if(G.irMode===want)return;G.conv.buffer=want==='S'?(B.irS||(B.irS=impulse(1.5))):(B.irL||(B.irL=impulse(3.4)));G.irMode=want}
  function build(){
   ac=window.__OAC||new(window.AudioContext||window.webkitAudioContext)();
   B.pink=loopBuf(7,pink);B.brown=loopBuf(9,brown);B.white=loopBuf(2,white);
   B.crick=crickets(7.3);
   const comp=ac.createDynamicsCompressor();comp.threshold.value=-10;comp.knee.value=10;comp.ratio.value=3;comp.attack.value=.004;comp.release.value=.3;
   master=gain(0);an=ac.createAnalyser();an.fftSize=2048;chain(master,comp,an,ac.destination);
-  const conv=ac.createConvolver();conv.buffer=impulse(3.4);revIn=gain(1);chain(revIn,conv,gain(.55),master);
+  G.conv=ac.createConvolver();setIR();revIn=gain(1);chain(revIn,G.conv,gain(.55),master);
   const bus=k=>{const g=gain(1);g.connect(master);return g};
   G.rainB=bus();G.windB=bus();G.thB=bus();G.lifeB=bus();
   // rain
@@ -1012,7 +1014,7 @@ const AUD=(()=>{
  let nextCr=0,nextHoot=0;
  function update(walk,X={}){if(!on)return;const nowT=performance.now();if(!window.__OAC&&nowT-lastU<70)return;lastU=nowT;const t=ac.currentTime;
   const rain=C.precip*(1-C.snow),w=C.wind,gust=clamp(.6+.3*Math.sin(now*.7)+.25*Math.sin(now*1.9+1.3),0,1.3),h=S.time,cov=C.cover;
-  set(master.gain,S.vol*1.1);set(G.thB.gain,S.thVol,.05);
+  setIR();set(master.gain,S.vol*1.1);set(G.thB.gain,S.thVol,.05);
   const rr=S.sRain?rain:0,mod=1+.13*Math.sin(now*.29)+.09*Math.sin(now*.71+1.3)+.06*Math.sin(now*1.9+.4)+.15*(gust-.8)*w;
   set(G.wash.gain,(S.sRain?.25*Math.pow(rain,1.2)*mod+C.precip*C.snow*.03:0));set(G.washLP.frequency,C.snow>.5?1500:2200+3800*rain);
   set(G.roar.gain,.28*rr*rr);
