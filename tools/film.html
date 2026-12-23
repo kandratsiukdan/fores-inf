@@ -1027,7 +1027,13 @@ const AUD=(()=>{
   if(fn>.01&&S.sLife&&now>nextCr){crackle(t+.02,.35*fn);nextCr=now+Math.random()*.25/(.3+fn)}
   if(X.owl!=null&&S.sLife&&now>nextHoot){if(nextHoot>0)hoot(t+.05,X.owl,.11*clamp(1-X.owlD/50,.2,1));nextHoot=now+9+Math.random()*12}
   if(S.sDrip&&C.snow<.5&&now>nextDrip){const rate=C.wet*clamp(1-C.precip*4,0,1)*1.6;if(rate>.05){drip(t+.02,.04+Math.random()*.08);nextDrip=now-Math.log(Math.random())/rate}else nextDrip=now+1}}
- return{flutter,start(){if(!ac){try{build()}catch(e){toast('Sound is not available in this browser');return false}}ac.resume().catch(()=>{});on=true;return true},
+ let watchT=0,lastHint=-99;
+ function keepAlive(){if(!on||!ac)return;if(ac.state!=='running'){ac.resume().then(()=>{}).catch(()=>{});
+   if(now-lastHint>20){lastHint=now;setTimeout(()=>{if(on&&ac.state!=='running')toast('Sound was paused by the system — tap the screen to bring it back',4000)},800)}}}
+ const wake=()=>{if(on&&ac&&ac.state!=='running')ac.resume().catch(()=>{})};
+ addEventListener('pointerdown',wake,true);addEventListener('keydown',wake,true);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(keepAlive,300)});
+ return{flutter,start(){if(!ac){try{build()}catch(e){toast('Sound is not available in this browser');return false}ac.onstatechange=()=>setTimeout(keepAlive,200);clearInterval(watchT);watchT=setInterval(keepAlive,2000)}ac.resume().catch(()=>{});on=true;return true},
   stop(){on=false;if(ac)master.gain.setTargetAtTime(0,ac.currentTime,.2)},update,thunder,get on(){return on},
   level(){if(!an)return 0;const d=new Float32Array(an.fftSize);an.getFloatTimeDomainData(d);let m=0;for(const v of d)m=Math.max(m,Math.abs(v));return m}};
 })();
