@@ -146,7 +146,11 @@ body.bare .hud,body.bare .tb,body.bare #panel{opacity:0;pointer-events:none}
  <section>
   <h2>Graphics</h2>
   <p class="lbl">Quality</p>
-  <div class="seg" id="qual"><button data-q="low">Low</button><button data-q="mid">Medium</button><button data-q="high">High</button></div>
+  <div class="seg" id="qual"><button data-q="saver">Saver</button><button data-q="low">Low</button><button data-q="mid">Medium</button><button data-q="high">High</button></div>
+  <p class="lbl">Frame rate limit</p>
+  <div class="seg" id="fpsSeg"><button data-n="24">24</button><button data-n="30">30</button><button data-n="60">60</button><button data-n="0">Max</button></div>
+  <button class="btn" id="recPreset">Phone recording preset</button>
+  <p class="keys">Saver at 30 fps keeps a phone cool for screen recording and streaming. The preset also switches to the 9:16 frame, turns off depth of field and starts the cinematic camera; then tap the crossed-eye button and start your screen recorder.</p>
   <button class="btn" id="reset">Reset settings</button>
  </section>
 </aside>
@@ -191,14 +195,14 @@ const terrainBase=(x,z)=>3.2*Math.sin(x*.021+1.3)*Math.sin(z*.017+.4)+1.5*Math.s
 const HEAD=`#version 300 es
 precision highp float;precision highp int;
 uniform mat4 uVP;uniform vec3 uCam;uniform float uTime;uniform vec3 uFogCol;uniform float uFogD;
-uniform vec3 uSkyAmb;uniform vec3 uGndAmb;uniform vec3 uLightDir;uniform vec3 uLightCol;uniform float uFlash;uniform vec3 uWind;uniform float uWet;uniform float uCover;uniform vec4 uPL[8];uniform vec4 uPC[8];uniform int uNL;uniform float uCreek;uniform float uRain;
+uniform vec3 uSkyAmb;uniform vec3 uGndAmb;uniform vec3 uLightDir;uniform vec3 uLightCol;uniform float uFlash;uniform vec3 uWind;uniform float uWet;uniform float uCover;uniform vec4 uPL[8];uniform vec4 uPC[8];uniform int uNL;uniform int uOct;uniform float uCreek;uniform float uRain;
 float tbase(vec2 p){return 3.2*sin(p.x*.021+1.3)*sin(p.y*.017+.4)+1.5*sin(p.x*.047+p.y*.036)+.5*sin(p.x*.11-p.y*.13+2.)+.25*sin(p.x*.31+p.y*.27);}
 float creek(vec2 p){float q=p.y+165.+5.*sin(p.x*.045)+3.*sin(p.x*.11+1.);float m=mod(q,240.)-120.;return exp(-m*m/14.);}
 float terrain(vec2 p){return tbase(p)-1.6*uCreek*creek(p);}
 float pathX(float z){return 18.*sin(z*.011)+9.*sin(z*.027+1.)+4.*sin(z*.05+2.);}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),u.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),u.x),u.y);}
-float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+vec2(17.1,9.7);a*=.5;}return s;}
+float fbm(vec2 p){float s=0.,a=.5,t=0.;for(int i=0;i<5;i++){if(i>=uOct)break;s+=a*vn(p);t+=a;p=p*2.03+vec2(17.1,9.7);a*=.5;}return s/t*.96875;}
 vec2 windOff(vec2 b,float h,float ph){float g=.6+.3*sin(uTime*.7+b.x*.031+b.y*.023)+.25*sin(uTime*1.9+ph);float s=uWind.z;return uWind.xy*h*(s*s*1.6*g+(.04+.2*s)*sin(uTime*(1.2+s)+ph));}
 vec3 pglow(vec3 w,vec3 n,float omni){vec3 s=vec3(0);for(int i=0;i<8;i++){if(i>=uNL)break;vec3 d=uPL[i].xyz-w;float l=length(d);float r=uPL[i].w;if(l>=r)continue;float at=1.-l/r;at=at*at/(1.+l*l*.25);s+=uPC[i].rgb*at*mix(.25+.75*max(dot(n,d/max(l,1e-3)),0.),1.,omni);}return s;}
 vec3 lit(vec3 a,vec3 n,float ao,vec3 w){float d=max(dot(n,uLightDir),0.);vec3 amb=mix(uGndAmb,uSkyAmb,n.y*.5+.5);return a*(amb*ao+uLightCol*d*mix(.6,1.,ao)+uFlash*vec3(1.,1.05,1.3)*(.35+.65*max(n.y,0.))*ao+pglow(w,n,0.));}
@@ -387,18 +391,18 @@ function texture(canvas){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D
 
 /* ---------- framebuffer for cinematic effects ---------- */
 let FB=null;
-function makeFB(w,h){if(FB&&FB.w===w&&FB.h===h)return;
+function makeFB(w,h){const wantAA=QUAL[S.q].aa!==0;if(FB&&FB.w===w&&FB.h===h&&FB.aa===wantAA)return;
  if(FB){for(const f of[FB.ms,FB.rf])gl.deleteFramebuffer(f);for(const r of[FB.rc,FB.rd])if(r)gl.deleteRenderbuffer(r);gl.deleteTexture(FB.ct);gl.deleteTexture(FB.dt)}
  const t2=(ifmt,fmt,type,filt)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,ifmt,w,h,0,fmt,type,null);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filt);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filt);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t};
  const ct=t2(gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.LINEAR),dt=t2(gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,gl.NEAREST);
  const rf=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,rf);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,ct,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,dt,0);
- const smp=Math.min(4,gl.getParameter(gl.MAX_SAMPLES)||0);let ms=rf,rc=null,rd=null;
+ const smp=wantAA?Math.min(4,gl.getParameter(gl.MAX_SAMPLES)||0):0;let ms=rf,rc=null,rd=null;
  if(smp>1){ms=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,ms);
   rc=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,rc);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,smp,gl.RGBA8,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,rc);
   rd=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,rd);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,smp,gl.DEPTH_COMPONENT24,w,h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rd)}
- gl.bindFramebuffer(gl.FRAMEBUFFER,null);FB={w,h,ms,rf,rc,rd,ct,dt};
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);FB={w,h,ms,rf,rc,rd,ct,dt,aa:wantAA};
 }
 
 /* ---------- foliage and grass textures ---------- */
@@ -504,15 +508,15 @@ const PRESETS={
 };
 const WX=['precip','snow','wind','cloud','fog','thunder','freq'];
 const mobile=Math.min(innerWidth,innerHeight)<600;
-const DEF={preset:'storm',...PRESETS.storm,wdir:70,time:19,dayCycle:false,speed:1.1,auto:false,autoInt:90,splash:true,q:mobile?'low':'mid',frame:'full',cine:false,walk:false,lens:true,snd:false,vol:.8,thVol:1,oCabin:true,oLantern:true,oBridge:true,oFence:true,oTent:true,aFly:true,aDeer:true,aBird:true,aOwl:true,aBat:true,sRain:true,sWind:true,sThunder:true,sLife:true,sDrip:true,dof:false,bars:false,grain:true,grade:'off'};
+const DEF={preset:'storm',...PRESETS.storm,wdir:70,time:19,dayCycle:false,speed:1.1,auto:false,autoInt:90,splash:true,q:mobile?'low':'mid',fps:mobile?30:60,frame:'full',cine:false,walk:false,lens:true,snd:false,vol:.8,thVol:1,oCabin:true,oLantern:true,oBridge:true,oFence:true,oTent:true,aFly:true,aDeer:true,aBird:true,aOwl:true,aBat:true,sRain:true,sWind:true,sThunder:true,sLife:true,sDrip:true,dof:false,bars:false,grain:true,grade:'off'};
 delete DEF.n;
 const S={...DEF};let fresh=true;
 try{const s=JSON.parse(localStorage.getItem('rainforest-3d-v1')||'null');if(s){Object.assign(S,s);fresh=false}}catch(e){}
-if(!['low','mid','high'].includes(S.q))S.q='low';
+if(!['saver','low','mid','high'].includes(S.q))S.q='low';
 if(S.thFix!==2){S.sThunder=true;S.thFix=2}
 const C={precip:S.precip,snow:S.snow,wind:S.wind,cloud:S.cloud,fog:S.fog,storm:S.thunder?1:0,wet:S.precip>.05&&S.snow<.5?1:.3,cover:S.snow>.5&&S.precip>.2?1:0,speed:S.speed,wa:S.wdir,lens:0,bars:S.bars?1:0,fov:S.cine?.85:1.05};
 let saveT=0;const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('rainforest-3d-v1',JSON.stringify(S))}catch(e){}},300)};
-const QUAL={low:{dpr:.7,grass:14000,gr:14,rain:14000,tr:70},mid:{dpr:1,grass:30000,gr:18,rain:24000,tr:92},high:{dpr:1.6,grass:56000,gr:23,rain:38000,tr:115}};
+const QUAL={saver:{dpr:.45,grass:7000,gr:12,rain:8000,tr:55,aa:0,oct:3,lights:4,mist:0},low:{dpr:.7,grass:14000,gr:14,rain:14000,tr:70},mid:{dpr:1,grass:30000,gr:18,rain:24000,tr:92},high:{dpr:1.6,grass:56000,gr:23,rain:38000,tr:115}};
 
 /* ---------- sky by time of day ---------- */
 const hex=h=>[1,3,5].map(i=>Math.pow(parseInt(h.slice(i,i+2),16)/255,2.2));
@@ -733,7 +737,7 @@ function lightsAndGlows(E){
  // owl eyes
  const O=AN.owl;if(O&&O.bl<=0){const r=O.yaw+O.hy;for(const sx of[-1,1]){const p=add([O.x,O.y,O.z],rotP([sx*.045,.57,.125],r));g(p,.1,[1,.7,.2],0);g(p,.45,scale([1,.6,.1],.4),0)}}
  GL_N=n;gl.bindBuffer(gl.ARRAY_BUFFER,GLOWB[0]);gl.bufferData(gl.ARRAY_BUFFER,GLA.subarray(0,n*4),gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,GLOWB[1]);gl.bufferData(gl.ARRAY_BUFFER,GLB.subarray(0,n*4),gl.DYNAMIC_DRAW);
- L.sort((a,b)=>Math.hypot(a[0][0]-cam.x,a[0][2]-cam.z)-Math.hypot(b[0][0]-cam.x,b[0][2]-cam.z));NL=Math.min(8,L.length);PLA.fill(0);PCA.fill(0);
+ L.sort((a,b)=>Math.hypot(a[0][0]-cam.x,a[0][2]-cam.z)-Math.hypot(b[0][0]-cam.x,b[0][2]-cam.z));NL=Math.min(QUAL[S.q].lights||8,L.length);PLA.fill(0);PCA.fill(0);
  for(let i=0;i<NL;i++){PLA.set([...L[i][0],L[i][1]],i*4);PCA.set([...L[i][2],0],i*4)}
  // birds and bats
  const BI=[],BJ=[];
@@ -772,9 +776,11 @@ const UN=(pr,n)=>pr.u[n]||null;
 function common(pr,E,VP,eye,T){gl.useProgram(pr.p);const u=n=>UN(pr,n);
  gl.uniformMatrix4fv(u('uVP'),false,VP);gl.uniform3fv(u('uCam'),eye);gl.uniform1f(u('uTime'),T);gl.uniform3fv(u('uFogCol'),E.fog);gl.uniform1f(u('uFogD'),E.fogD);
  gl.uniform3fv(u('uSkyAmb'),E.skyAmb);gl.uniform3fv(u('uGndAmb'),E.gndAmb);gl.uniform3fv(u('uLightDir'),E.sun);gl.uniform3fv(u('uLightCol'),E.lc);gl.uniform1f(u('uFlash'),flash);
- const wa=C.wa*Math.PI/180;gl.uniform3fv(u('uWind'),[Math.sin(wa),-Math.cos(wa),C.wind]);gl.uniform1f(u('uWet'),C.wet);gl.uniform1f(u('uCover'),C.cover);gl.uniform4fv(u('uPL[0]'),PLA);gl.uniform4fv(u('uPC[0]'),PCA);gl.uniform1i(u('uNL'),NL);gl.uniform1f(u('uCreek'),S.oBridge?1:0);gl.uniform1f(u('uRain'),C.precip*(1-C.snow))}
+ const wa=C.wa*Math.PI/180;gl.uniform3fv(u('uWind'),[Math.sin(wa),-Math.cos(wa),C.wind]);gl.uniform1f(u('uWet'),C.wet);gl.uniform1f(u('uCover'),C.cover);gl.uniform4fv(u('uPL[0]'),PLA);gl.uniform4fv(u('uPC[0]'),PCA);gl.uniform1i(u('uNL'),NL);gl.uniform1i(u('uOct'),QUAL[S.q].oct||5);gl.uniform1f(u('uCreek'),S.oBridge?1:0);gl.uniform1f(u('uRain'),C.precip*(1-C.snow))}
 
+let lastDraw=0;
 function frame(ts){
+ if(S.fps&&!window.__FILM){const iv=1000/S.fps;if(ts-lastDraw<iv-1.5){requestAnimationFrame(frame);return}lastDraw=Math.max(lastDraw+iv,ts-iv)}
  const rdt=(ts-last)/1000,dt=Math.min(.05,rdt);last=ts;now+=dt;
  const r=1-Math.exp(-dt*(now<fast?4:.3));
  for(const k of['precip','snow','wind','cloud','fog'])C[k]+=(S[k]-C[k])*r;
@@ -825,7 +831,7 @@ function frame(ts){
  flicks=flicks.filter(q=>{if(now>=q.t){flash=Math.max(flash,q.a);return false}return true});
  flash*=Math.exp(-dt*6);if(bolt&&(bolt.life-=dt)<=0)bolt=null;
  if((uiT+=dt)>.5){uiT=0;if(S.dayCycle){$('r-time').value=S.time;$('o-time').textContent=fmtTime(S.time);save()}}
- if(rdt>.045&&S.q!=='low'){slowT+=dt;if(slowT>4&&!warned){warned=true;toast('If the picture stutters, lower the quality in settings',4000)}}else slowT=Math.max(0,slowT-dt*.5);
+ if(rdt>.045&&S.q!=='low'&&S.q!=='saver'){slowT+=dt;if(slowT>4&&!warned){warned=true;toast('If the picture stutters, lower the quality in settings',4000)}}else slowT=Math.max(0,slowT-dt*.5);
  genProps();animals(dt);
  {let fd=1e9;for(const f of FIRES)fd=Math.min(fd,Math.hypot(f[0]-cam.x,f[2]-cam.z));const O=AN.owl;AUD.update(0,{fire:fd,owl:O?Math.sin(angD(Math.atan2(O.x-cam.x,O.z-cam.z)-Math.atan2(Math.sin(yaw),-Math.cos(yaw)))):null,owlD:O?Math.hypot(O.x-cam.x,O.z-cam.z):0})}
  stepWalk=0;updateTrees();if(!window.__NR)render();
@@ -860,7 +866,7 @@ function render(){
  gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
  // transparent
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
- pr=PR.mist;common(pr,E,VP,eye,T);gl.uniform1f(UN(pr,'uMR'),55);gl.uniform1f(UN(pr,'uMist'),C.fog*.45+C.precip*.12);gl.bindVertexArray(MIST);gl.drawArraysInstanced(gl.TRIANGLES,0,6,60);
+ if(QUAL[S.q].mist!==0){pr=PR.mist;common(pr,E,VP,eye,T);gl.uniform1f(UN(pr,'uMR'),55);gl.uniform1f(UN(pr,'uMist'),C.fog*.45+C.precip*.12);gl.bindVertexArray(MIST);gl.drawArraysInstanced(gl.TRIANGLES,0,6,60);}
  const rainAmt=C.precip*(1-C.snow);
  if(S.splash&&rainAmt>.02){pr=PR.splash;common(pr,E,VP,eye,T);gl.uniform1f(UN(pr,'uSR'),12);gl.uniform3fv(UN(pr,'uRainCol'),E.rainCol);
   gl.bindVertexArray(SPLASH);gl.drawArraysInstanced(gl.TRIANGLES,0,6,Math.round(1600*rainAmt))}
@@ -1056,6 +1062,8 @@ $('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(
 $('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.snow=+b.dataset.v;markCustom();syncUI();save()}});
 $('frame').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.frame=b.dataset.f;syncUI();save();if(S.frame==='9:16')toast('Vertical 9:16 frame. Press H to hide the interface for recording',3200)}});
 $('grade').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.grade=b.dataset.g;syncUI();save()}});
+$('fpsSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.fps=+b.dataset.n;syncUI();save()}});
+$('recPreset').onclick=()=>{Object.assign(S,{q:'saver',fps:30,dof:false,bars:false,frame:innerWidth<innerHeight?'full':'9:16',cine:true,walk:false});warned=true;syncUI();save();togglePanel(false);toast('Recording preset on: Saver, 30 fps, cinematic camera. Tap the crossed-eye button to hide the interface',4500)};
 $('qual').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.q=b.dataset.q;warned=true;syncUI();save()}});
 for(const k of['auto','splash','thunder','dayCycle','cine','walk','lens','dof','bars','grain','sRain','sWind','sThunder','sLife','sDrip','oCabin','oLantern','oBridge','oFence','oTent','aFly','aDeer','aBird','aOwl','aBat'])$('c-'+k).addEventListener('change',e=>{S[k]=e.target.checked;if(k==='walk'&&S.walk)S.cine=false;if(k==='cine'&&S.cine)S.walk=false;if(k==='thunder')markCustom();if(k==='auto')autoT=0;syncUI();save()});
 function syncUI(){
@@ -1063,6 +1071,7 @@ function syncUI(){
  for(const k of['auto','splash','thunder','dayCycle','cine','walk','lens','dof','bars','grain','sRain','sWind','sThunder','sLife','sDrip','oCabin','oLantern','oBridge','oFence','oTent','aFly','aDeer','aBird','aOwl','aBat'])$('c-'+k).checked=!!S[k];
  for(const b of $('seg').children)b.classList.toggle('on',+b.dataset.v===(S.snow>.5?1:0));
  for(const b of $('qual').children)b.classList.toggle('on',b.dataset.q===S.q);
+ for(const b of $('fpsSeg').children)b.classList.toggle('on',+b.dataset.n===(S.fps||0));
  for(const b of $('frame').children)b.classList.toggle('on',b.dataset.f===S.frame);
  for(const b of $('grade').children)b.classList.toggle('on',b.dataset.g===S.grade);
  $('bCine').setAttribute('aria-pressed',String(!!S.cine));$('bWalk').setAttribute('aria-pressed',String(!!S.walk));

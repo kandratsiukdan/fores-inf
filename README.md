@@ -16,7 +16,7 @@ An endless first-person 3D forest in the rain that runs in any modern browser �
 - **Buildings:** log cabins with lit windows, lanterns along the trail, streams with bridges, fences, benches, signposts, a tent with a campfire. Warm lights illuminate the grass, leaves and rain.
 - **Animals:** fireflies, deer that graze and run away, birds that take off at thunder, an owl with glowing eyes at night, bats at dusk.
 - **Sound (synthesised live):** layered rain (grass, leaves, close drops, distant wash), wind and rustling leaves, thunder, birds, crickets, drips, campfire crackle, owl hoots — each layer can be switched on or off, with separate volume for thunder.
-- **Graphics quality:** Low / Medium / High.
+- **Graphics quality:** Saver / Low / Medium / High, a frame-rate limit (24 / 30 / 60 / Max) and a one-tap **Phone recording preset** (Saver, 30 fps, cinematic camera) that keeps a phone cool for screen recording and streaming.
 - **Installable app:** add it to your phone's home screen and it opens full screen, and works offline after the first visit.
 
 ## Controls
@@ -41,7 +41,13 @@ Keys work in any keyboard layout. Settings are saved in the browser.
 2. Tap **⋮ → Install app** (or **Add to Home screen**).
 3. Launch it from the new **Rain Forest** icon — it opens full screen like a regular app.
 
-On Samsung Internet: **≡ → Add page to → Home screen**. Tap the speaker button to turn the sound on (browsers require a tap). Small screens start on Low quality; recent phones handle Medium.
+On Samsung Internet: **≡ → Add page to → Home screen**. Tap the speaker button to turn the sound on (browsers require a tap). Phones start on Low quality at 30 fps.
+
+### Recording the screen on a phone
+
+1. Settings → Graphics → **Phone recording preset**, then tap the crossed-eye button to hide the interface.
+2. Start the phone's screen recorder with sound set to **media sounds** (on Samsung: Quick panel → Screen recorder → Sound: Media sounds).
+3. Saver at 30 fps draws about five times less than Low, so the phone stays cool during long recordings.
 
 ## How it works
 
